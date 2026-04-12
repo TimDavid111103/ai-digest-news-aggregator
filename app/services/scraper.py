@@ -3,32 +3,18 @@ from __future__ import annotations
 import asyncio
 import logging
 from datetime import datetime, timezone
-from typing import Literal
 from urllib.parse import urljoin, urlparse
 
 import feedparser
 import httpx
 from bs4 import BeautifulSoup
-from pydantic import BaseModel, HttpUrl
 
 from app.config import AppConfig, RssSource, WebsiteSource, YouTubeSource
+from app.models import RawArticle
 
 logger = logging.getLogger(__name__)
 
 YOUTUBE_RSS_BASE = "https://www.youtube.com/feeds/videos.xml?channel_id="
-
-
-# ---------------------------------------------------------------------------
-# Data model that flows through the pipeline
-# ---------------------------------------------------------------------------
-
-class RawArticle(BaseModel):
-    url: str
-    title: str
-    summary: str            # plain text — article excerpt or video transcript
-    source_name: str
-    content_type: Literal["article", "video"]
-    published_at: datetime | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -173,10 +159,10 @@ class WebScraper:
 
 
 # ---------------------------------------------------------------------------
-# ScraperAgent — coordinates all scrapers
+# ScraperService — coordinates all scrapers
 # ---------------------------------------------------------------------------
 
-class ScraperAgent:
+class ScraperService:
     """
     Runs all configured scrapers concurrently and returns a deduplicated
     list of RawArticle objects ready for scoring.
@@ -205,7 +191,7 @@ class ScraperAgent:
                 seen.add(article.url)
                 unique.append(article)
 
-        logger.info("ScraperAgent: collected %d unique items from %d sources",
+        logger.info("ScraperService: collected %d unique items from %d sources",
                     len(unique),
                     len(config.sources.rss) + len(config.sources.youtube) + len(config.sources.websites))
         return unique
@@ -325,7 +311,7 @@ if __name__ == "__main__":
 
     async def _main() -> None:
         cfg = load_config()
-        agent = ScraperAgent()
+        agent = ScraperService()
         articles = await agent.run(cfg)
         for a in articles:
             print(f"[{a.content_type:<7}] {a.source_name:<20} {a.title[:60]}")

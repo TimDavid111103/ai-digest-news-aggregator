@@ -78,7 +78,7 @@ All data passed between steps is validated via Pydantic models (`RawArticle`, `S
 ### Orchestrator Flow
 
 1. Load `config/preferences.yaml`
-2. Call `ScraperAgent.run(sources)` → list of raw articles
+2. Call `ScraperService.run(sources)` → list of raw articles
 3. Filter already-seen URLs from DB (deduplication)
 4. Call `ScorerAgent.run(articles, interests)` → articles with relevance scores
 5. Select top-N articles (configurable, default 10, min score threshold configurable)
@@ -259,7 +259,7 @@ databases:
 2. **Docker** — `docker-compose.yml` for Postgres
 3. **Database** — SQLAlchemy models, Alembic setup + initial migration
 4. **Config loader** — parse `preferences.yaml` into a Pydantic settings model
-5. **ScraperAgent** — `feedparser` RSS fetch, dedup check against DB
+5. **ScraperService** — `feedparser` RSS fetch, dedup check against DB
 6. **ScorerAgent** — Claude API call, return articles with scores
 7. **WriterAgent** — Claude API call, return digest HTML (Jinja2 template)
 8. **EmailSender** — SMTP send with MIME multipart
