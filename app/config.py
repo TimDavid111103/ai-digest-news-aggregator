@@ -87,11 +87,9 @@ def load_config(path: str | Path | None = None) -> AppConfig:
     with open(path) as f:
         data = yaml.safe_load(f)
 
-    # Allow env vars to override user fields — required on Render where preferences.yaml
-    # is gitignored and the fallback example file has placeholder values.
-    if email := os.environ.get("DIGEST_TO_EMAIL"):
+    # On Render, preferences.yaml is gitignored so the example file is used instead.
+    # Fall back to GMAIL_ADDRESS for the recipient email if the placeholder is still present.
+    if email := os.environ.get("GMAIL_ADDRESS"):
         data.setdefault("user", {})["email"] = email
-    if name := os.environ.get("DIGEST_USER_NAME"):
-        data.setdefault("user", {})["name"] = name
 
     return AppConfig.model_validate(data)
