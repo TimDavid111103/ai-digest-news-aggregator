@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import yaml
@@ -85,4 +86,12 @@ def load_config(path: str | Path | None = None) -> AppConfig:
         path = local if local.exists() else _PROJECT_ROOT / "config/preferences.example.yaml"
     with open(path) as f:
         data = yaml.safe_load(f)
+
+    # Allow env vars to override user fields — required on Render where preferences.yaml
+    # is gitignored and the fallback example file has placeholder values.
+    if email := os.environ.get("DIGEST_TO_EMAIL"):
+        data.setdefault("user", {})["email"] = email
+    if name := os.environ.get("DIGEST_USER_NAME"):
+        data.setdefault("user", {})["name"] = name
+
     return AppConfig.model_validate(data)

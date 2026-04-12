@@ -12,3 +12,7 @@ services:
         sync: false
       - key: GMAIL_APP_PASSWORD
         sync: false
+      - key: DIGEST_TO_EMAIL
+        sync: false
+      - key: DIGEST_USER_NAME
+        sync: false
