@@ -6,10 +6,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ```bash
 uv sync                                                        # install dependencies
-docker compose -f docker/docker-compose.yml up -d             # start local Postgres
-uv run alembic upgrade head                                    # run DB migrations
+docker compose -f docker/docker-compose.yml up -d             # start local Postgres (optional)
+uv run alembic upgrade head                                    # run DB migrations (if using Postgres)
 uv run python run_digest.py                                    # run full pipeline once
-uv run python test_email.py                                    # scrape all sources and email titles (smoke test)
 ```
 
 ## Architecture
@@ -25,30 +24,31 @@ All inter-stage data is typed with Pydantic models: `RawArticle` → `ScoredArti
 **Key separation:**
 - `app/services/` — pure I/O, no AI (scraping)
 - `app/agents/` — Claude API calls only (scoring, writing, orchestration)
+- `app/models.py` — all shared Pydantic pipeline models
 - `app/config.py` — single source of truth; reads `config/preferences.yaml` into `AppConfig`
 
-**Config system:** User preferences live in `config/preferences.yaml` (gitignored). The example template is `config/preferences.example.yaml`. `load_config()` in `app/config.py` falls back to the example if the real file doesn't exist. All pipeline code receives an `AppConfig` instance — never reads the YAML directly.
+**Config system:** User preferences live in `config/preferences.yaml` (gitignored). The example template is `config/preferences.example.yaml`. `load_config()` in `app/config.py` falls back to the example if the real file doesn't exist, then overrides `user.email` from `GMAIL_ADDRESS` env var if set (used on Render).
 
 **Scraper (`app/services/scraper.py`):** `ScraperService.run(config)` fans out concurrently across three scraper types: `RssScraper` (feedparser), `YouTubeScraper` (channel RSS feed + youtube-transcript-api), `WebScraper` (auto-discovers RSS from `<link>` tags, falls back to HTML link extraction). Results are deduplicated by URL before returning.
 
-**Email (`app/email/sender.py`):** `send_email(to, subject, html, plain)` — reads `GMAIL_ADDRESS` and `GMAIL_APP_PASSWORD` from env, sends via `smtplib.SMTP_SSL` on port 465. Recipient address comes from `config.user.email` in `preferences.yaml`.
+**Email (`app/email/sender.py`):** `send_email(to, subject, html, plain)` — reads `GMAIL_ADDRESS` and `GMAIL_APP_PASSWORD` from env, sends via `smtplib.SMTP_SSL` on port 465. Recipient address comes from `config.user.email`.
 
-**Scheduler (`app/scheduler/jobs.py`):** APScheduler `AsyncIOScheduler` runs `run_pipeline()` on the cron expression from `preferences.yaml → digest.schedule_cron`. Entry point for Render deployment.
+**Database (optional):** `DATABASE_URL` is optional. If set, the orchestrator deduplicates scraped URLs against the `articles` table and saves scored articles after each run. If absent, dedup is skipped and the pipeline runs without persistence.
+
+**Scheduler (`app/scheduler/jobs.py`):** APScheduler `AsyncIOScheduler` for running a persistent local process. On Render, scheduling is handled by the cron job service — `run_digest.py` is the entry point.
 
 ## Environment
 
-Credentials live in `.env` (gitignored). Required vars: `ANTHROPIC_API_KEY`, `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD`. `DATABASE_URL` is optional — if set, the orchestrator deduplicates against the local Postgres DB and saves articles; if absent, deduplication is skipped and the pipeline runs without persistence. `python-dotenv` loads them automatically — call `load_dotenv()` at the top of any standalone script.
+Credentials live in `.env` (gitignored). Required: `ANTHROPIC_API_KEY`, `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD`. Optional: `DATABASE_URL` (enables deduplication). `python-dotenv` loads them automatically — call `load_dotenv()` at the top of any standalone script.
 
 ## Implementation Status
 
-Fully implemented: config loader, scraper service, scorer agent, writer agent, orchestrator, email sender, DB models/session, Alembic migrations, scheduler, `run_digest.py`.
-
-Next to build: Render deploy (push repo, set env vars, run migration).
+Fully implemented: config loader, scraper service, scorer agent, writer agent, orchestrator, email sender, DB models/session, Alembic migrations, scheduler, `run_digest.py`, Render cron deploy.
 
 ## Documentation
 
 **Keep this file up to date as the code changes.** After any of the following, update the relevant section above:
-- A stub is implemented → move it from "Stubs" to "Fully implemented"
+- A stub is implemented → move it to "Fully implemented"
 - A new module or script is added → add it to the architecture section
 - The pipeline flow changes → update the flow diagram
 - A new env var is required → add it to the Environment section
