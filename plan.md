@@ -205,11 +205,12 @@ uv run python run_digest.py                          # Run pipeline once
 
 ```yaml
 services:
-  - type: worker
-    name: ai-digest-news-aggregator
-    env: python
-    buildCommand: pip install uv && uv sync
-    startCommand: python app/scheduler/jobs.py
+  - type: cron
+    name: ai-digest-cron
+    runtime: python
+    schedule: "0 7 * * *"
+    buildCommand: pip install uv && uv sync --frozen
+    startCommand: uv run python run_digest.py
     envVars:
       - key: ANTHROPIC_API_KEY
         sync: false

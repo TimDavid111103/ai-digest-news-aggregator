@@ -1,9 +1,10 @@
 services:
-  - type: worker
-    name: ai-digest-news-aggregator
-    runtime: docker
+  - type: cron
+    name: ai-digest-cron
+    runtime: python
+    schedule: "0 7 * * *"   # 7am UTC daily — keep in sync with preferences.yaml digest.schedule_cron
     buildCommand: pip install uv && uv sync --frozen
-    startCommand: uv run python app/scheduler/jobs.py
+    startCommand: uv run python run_digest.py
     envVars:
       - key: ANTHROPIC_API_KEY
         sync: false
