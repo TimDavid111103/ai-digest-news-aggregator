@@ -37,7 +37,7 @@ All inter-stage data is typed with Pydantic models: `RawArticle` → `ScoredArti
 
 ## Environment
 
-Credentials live in `.env` (gitignored). Required vars: `DATABASE_URL`, `ANTHROPIC_API_KEY`, `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD`. `python-dotenv` loads them automatically — call `load_dotenv()` at the top of any standalone script.
+Credentials live in `.env` (gitignored). Required vars: `ANTHROPIC_API_KEY`, `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD`. `DATABASE_URL` is optional — if set, the orchestrator deduplicates against the local Postgres DB and saves articles; if absent, deduplication is skipped and the pipeline runs without persistence. `python-dotenv` loads them automatically — call `load_dotenv()` at the top of any standalone script.
 
 ## Implementation Status
 

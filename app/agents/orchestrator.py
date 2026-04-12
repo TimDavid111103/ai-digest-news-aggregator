@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import uuid
 from datetime import datetime, timezone
 
 from sqlalchemy import select
@@ -17,13 +18,15 @@ from app.db.models import Article
 
 logger = logging.getLogger(__name__)
 
+_db_available = AsyncSessionLocal is not None
+
 
 async def run_pipeline(config: AppConfig | None = None) -> DigestOutput:
     """
     Full digest pipeline:
-      ScraperService → dedup → ScorerAgent → filter → WriterAgent → EmailSender → save to DB
+      ScraperService → (dedup if DB available) → ScorerAgent → filter → WriterAgent → EmailSender → (save if DB available)
 
-    Returns the DigestOutput so callers (e.g. /trigger route) can inspect it.
+    DATABASE_URL is optional. If not set, deduplication and persistence are skipped.
     """
     if config is None:
         config = load_config()
@@ -33,17 +36,20 @@ async def run_pipeline(config: AppConfig | None = None) -> DigestOutput:
     articles = await ScraperService().run(config)
     logger.info("Pipeline: scraped %d articles", len(articles))
 
-    # 2. Deduplicate against DB — drop URLs we have already processed
-    new_articles = await _filter_seen(articles)
-    logger.info(
-        "Pipeline: %d new articles after deduplication (%d already seen)",
-        len(new_articles),
-        len(articles) - len(new_articles),
-    )
-
-    if not new_articles:
-        logger.info("Pipeline: no new articles, skipping digest")
-        return DigestOutput(html="<p>No new articles today.</p>", plain="No new articles today.")
+    # 2. Deduplicate against DB (skipped if DB unavailable)
+    if _db_available:
+        new_articles = await _filter_seen(articles)
+        logger.info(
+            "Pipeline: %d new articles after deduplication (%d already seen)",
+            len(new_articles),
+            len(articles) - len(new_articles),
+        )
+        if not new_articles:
+            logger.info("Pipeline: no new articles, skipping digest")
+            return DigestOutput(html="<p>No new articles today.</p>", plain="No new articles today.")
+    else:
+        logger.info("Pipeline: DB unavailable, skipping deduplication")
+        new_articles = articles
 
     # 3. Score
     logger.info("Pipeline: scoring %d articles", len(new_articles))
@@ -76,9 +82,10 @@ async def run_pipeline(config: AppConfig | None = None) -> DigestOutput:
         plain=digest.plain,
     )
 
-    # 7. Persist all scored articles so they are excluded from future runs
-    await _save_articles(scored)
-    logger.info("Pipeline: saved %d articles to DB", len(scored))
+    # 7. Persist scored articles (skipped if DB unavailable)
+    if _db_available:
+        await _save_articles(scored)
+        logger.info("Pipeline: saved %d articles to DB", len(scored))
 
     logger.info("Pipeline: complete")
     return digest
@@ -103,7 +110,7 @@ async def _save_articles(scored) -> None:
             stmt = (
                 insert(Article)
                 .values(
-                    id=__import__("uuid").uuid4(),
+                    id=uuid.uuid4(),
                     url=article.url,
                     title=article.title,
                     source_name=article.source_name,

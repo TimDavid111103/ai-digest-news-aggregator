@@ -7,18 +7,20 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from app.db.models import Base  # noqa: F401 — imported so Alembic can find metadata
 
-engine = create_async_engine(
-    os.environ["DATABASE_URL"],
-    echo=False,
-    pool_pre_ping=True,
-)
+_DATABASE_URL = os.environ.get("DATABASE_URL")
 
-AsyncSessionLocal = async_sessionmaker(
-    engine,
-    expire_on_commit=False,
-)
+if _DATABASE_URL:
+    engine = create_async_engine(_DATABASE_URL, echo=False, pool_pre_ping=True)
+    AsyncSessionLocal: async_sessionmaker | None = async_sessionmaker(
+        engine, expire_on_commit=False
+    )
+else:
+    engine = None
+    AsyncSessionLocal = None
 
 
 async def get_session() -> AsyncGenerator[AsyncSession, None]:
+    if AsyncSessionLocal is None:
+        raise RuntimeError("DATABASE_URL is not set")
     async with AsyncSessionLocal() as session:
         yield session

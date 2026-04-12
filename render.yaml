@@ -12,12 +12,3 @@ services:
         sync: false
       - key: GMAIL_APP_PASSWORD
         sync: false
-      - key: DATABASE_URL
-        fromDatabase:
-          name: digest-db
-          property: connectionString
-
-databases:
-  - name: digest-db
-    databaseName: digest
-    plan: free
