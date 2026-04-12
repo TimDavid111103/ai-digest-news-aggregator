@@ -11,8 +11,6 @@ from app.models import RawArticle, ScoredArticle
 
 logger = logging.getLogger(__name__)
 
-MODEL = "claude-haiku-4-5-20251001"
-
 
 # ---------------------------------------------------------------------------
 # Scorer response schema (parsed directly by the SDK)
@@ -70,7 +68,7 @@ Articles:
 Return scores for all {len(articles)} articles using their exact URLs."""
 
         response = await self._client.messages.parse(
-            model=MODEL,
+            model=config.agents.scorer_model,
             max_tokens=2048,
             output_format=_ScoringResult,
             messages=[{"role": "user", "content": prompt}],

@@ -60,11 +60,17 @@ class DigestConfig(BaseModel):
     subject: str = "Your Daily AI Digest"
 
 
+class AgentsConfig(BaseModel):
+    scorer_model: str = "claude-haiku-4-5-20251001"
+    writer_model: str = "claude-haiku-4-5-20251001"
+
+
 class AppConfig(BaseModel):
     user: UserConfig
     interests: Interests
     sources: Sources
     digest: DigestConfig
+    agents: AgentsConfig = AgentsConfig()
 
 
 # ---------------------------------------------------------------------------

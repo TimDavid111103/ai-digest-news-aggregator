@@ -8,7 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 uv sync                                                        # install dependencies
 docker compose -f docker/docker-compose.yml up -d             # start local Postgres
 uv run alembic upgrade head                                    # run DB migrations
-uv run uvicorn app.api.main:app --reload                       # start FastAPI server
+uv run python run_digest.py                                    # run full pipeline once
 uv run python test_email.py                                    # scrape all sources and email titles (smoke test)
 ```
 
@@ -33,7 +33,7 @@ All inter-stage data is typed with Pydantic models: `RawArticle` → `ScoredArti
 
 **Email (`app/email/sender.py`):** `send_email(to, subject, html, plain)` — reads `GMAIL_ADDRESS` and `GMAIL_APP_PASSWORD` from env, sends via `smtplib.SMTP_SSL` on port 465. Recipient address comes from `config.user.email` in `preferences.yaml`.
 
-**Scheduler:** APScheduler `AsyncIOScheduler` started in the FastAPI lifespan. Cron expression comes from `preferences.yaml → digest.schedule_cron`. Manual run via `POST /trigger`.
+**Scheduler (`app/scheduler/jobs.py`):** APScheduler `AsyncIOScheduler` runs `run_pipeline()` on the cron expression from `preferences.yaml → digest.schedule_cron`. Entry point for Render deployment.
 
 ## Environment
 
@@ -41,10 +41,9 @@ Credentials live in `.env` (gitignored). Required vars: `DATABASE_URL`, `ANTHROP
 
 ## Implementation Status
 
-Fully implemented: config loader, scraper service, scorer agent, writer agent, orchestrator, email sender, `run_digest.py` end-to-end script.
-Stubs only (comments, no logic): DB models/session, scheduler, FastAPI app + routes.
+Fully implemented: config loader, scraper service, scorer agent, writer agent, orchestrator, email sender, DB models/session, Alembic migrations, scheduler, `run_digest.py`.
 
-Next to build: scheduler (APScheduler) → FastAPI app + routes → DB persistence → Render deploy.
+Next to build: Render deploy (push repo, set env vars, run migration).
 
 ## Documentation
 

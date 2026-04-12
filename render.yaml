@@ -1,0 +1,22 @@
+services:
+  - type: worker
+    name: ai-digest-news-aggregator
+    runtime: docker
+    buildCommand: pip install uv && uv sync --frozen
+    startCommand: uv run python app/scheduler/jobs.py
+    envVars:
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: GMAIL_ADDRESS
+        sync: false
+      - key: GMAIL_APP_PASSWORD
+        sync: false
+      - key: DATABASE_URL
+        fromDatabase:
+          name: digest-db
+          property: connectionString
+
+databases:
+  - name: digest-db
+    databaseName: digest
+    plan: free

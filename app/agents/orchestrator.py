@@ -1,13 +1,19 @@
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timezone
+
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 
 from app.config import AppConfig, load_config
-from app.models import DigestOutput
+from app.models import DigestOutput, RawArticle
 from app.services.scraper import ScraperService
 from app.agents.scorer import ScorerAgent
 from app.agents.writer import WriterAgent
 from app.email.sender import send_email
+from app.db.session import AsyncSessionLocal
+from app.db.models import Article
 
 logger = logging.getLogger(__name__)
 
@@ -15,7 +21,7 @@ logger = logging.getLogger(__name__)
 async def run_pipeline(config: AppConfig | None = None) -> DigestOutput:
     """
     Full digest pipeline:
-      ScraperService → ScorerAgent → filter → WriterAgent → EmailSender
+      ScraperService → dedup → ScorerAgent → filter → WriterAgent → EmailSender → save to DB
 
     Returns the DigestOutput so callers (e.g. /trigger route) can inspect it.
     """
@@ -27,11 +33,23 @@ async def run_pipeline(config: AppConfig | None = None) -> DigestOutput:
     articles = await ScraperService().run(config)
     logger.info("Pipeline: scraped %d articles", len(articles))
 
-    # 2. Score
-    logger.info("Pipeline: scoring articles")
-    scored = await ScorerAgent().run(articles, config)
+    # 2. Deduplicate against DB — drop URLs we have already processed
+    new_articles = await _filter_seen(articles)
+    logger.info(
+        "Pipeline: %d new articles after deduplication (%d already seen)",
+        len(new_articles),
+        len(articles) - len(new_articles),
+    )
 
-    # 3. Filter — keep articles above min_score, take top max_articles
+    if not new_articles:
+        logger.info("Pipeline: no new articles, skipping digest")
+        return DigestOutput(html="<p>No new articles today.</p>", plain="No new articles today.")
+
+    # 3. Score
+    logger.info("Pipeline: scoring %d articles", len(new_articles))
+    scored = await ScorerAgent().run(new_articles, config)
+
+    # 4. Filter — keep articles above min_score, take top max_articles
     filtered = sorted(
         [a for a in scored if a.relevance_score >= config.digest.min_score],
         key=lambda a: a.relevance_score,
@@ -45,11 +63,11 @@ async def run_pipeline(config: AppConfig | None = None) -> DigestOutput:
         len(filtered),
     )
 
-    # 4. Write digest
+    # 5. Write digest
     logger.info("Pipeline: generating digest")
     digest = await WriterAgent().run(filtered, config)
 
-    # 5. Send email
+    # 6. Send email
     logger.info("Pipeline: sending email to %s", config.user.email)
     send_email(
         to=config.user.email,
@@ -57,6 +75,44 @@ async def run_pipeline(config: AppConfig | None = None) -> DigestOutput:
         html=digest.html,
         plain=digest.plain,
     )
-    logger.info("Pipeline: complete")
 
+    # 7. Persist all scored articles so they are excluded from future runs
+    await _save_articles(scored)
+    logger.info("Pipeline: saved %d articles to DB", len(scored))
+
+    logger.info("Pipeline: complete")
     return digest
+
+
+async def _filter_seen(articles: list[RawArticle]) -> list[RawArticle]:
+    """Return only articles whose URLs are not already in the DB."""
+    urls = [a.url for a in articles]
+    async with AsyncSessionLocal() as session:
+        result = await session.execute(
+            select(Article.url).where(Article.url.in_(urls))
+        )
+        seen = {row[0] for row in result}
+    return [a for a in articles if a.url not in seen]
+
+
+async def _save_articles(scored) -> None:
+    """Insert scored articles, ignoring any URL conflicts (safe to call multiple times)."""
+    now = datetime.now(timezone.utc)
+    async with AsyncSessionLocal() as session:
+        for article in scored:
+            stmt = (
+                insert(Article)
+                .values(
+                    id=__import__("uuid").uuid4(),
+                    url=article.url,
+                    title=article.title,
+                    source_name=article.source_name,
+                    content_type=article.content_type,
+                    published_at=article.published_at,
+                    fetched_at=now,
+                    relevance_score=article.relevance_score,
+                )
+                .on_conflict_do_nothing(index_elements=["url"])
+            )
+            await session.execute(stmt)
+        await session.commit()

@@ -49,3 +49,7 @@ digest:
   max_articles: 10             # Maximum articles to include in one digest
   min_score: 5.0               # Only include articles scoring >= 5 out of 10
   subject: "Your Daily AI Digest"
+
+agents:
+  scorer_model: claude-haiku-4-5-20251001   # Model used for article scoring (speed/cost)
+  writer_model: claude-haiku-4-5-20251001   # Model used for digest writing (swap to sonnet for higher quality)

@@ -1,7 +1,7 @@
 # AI Digest News Aggregator — Implementation Plan
 
 ## Context
-Building a personal AI-powered news aggregator from scratch. The tool polls RSS/Atom feeds daily, scores articles against user-defined interests using Claude, generates a personalized digest, and emails it via Gmail SMTP. The backend is a FastAPI service hosted on Render, with PostgreSQL (Docker) for persistence. A multi-agent system (orchestrator + specialists) handles the content pipeline.
+Building a personal AI-powered news aggregator from scratch. The tool polls RSS/Atom feeds daily, scores articles against user-defined interests using Claude, generates a personalized digest, and emails it via Gmail SMTP. Hosted on Render as a background worker with PostgreSQL (Docker locally) for persistence. A multi-agent system (orchestrator + specialists) handles the content pipeline.
 
 ---
 
@@ -10,17 +10,16 @@ Building a personal AI-powered news aggregator from scratch. The tool polls RSS/
 | Layer | Choice | Reason |
 |---|---|---|
 | Language | Python 3.12 | Already set in `.python-version` |
-| Backend | FastAPI | Async, easy Render deploy, great for background tasks |
+| Scheduler | APScheduler | In-process cron, runs as Render background worker |
 | AI | Claude API (`anthropic` SDK) | All agents powered by Claude |
 | Database | PostgreSQL | Structured storage for articles, digests |
 | Local infra | Docker Compose | Runs Postgres locally |
 | ORM | SQLAlchemy 2.x + Alembic | Migrations, async support |
 | RSS parsing | `feedparser` | De-facto standard Python RSS library |
-| Scheduling | APScheduler | In-process cron, simple Render deploy |
+| Deployment | Render (background worker + managed Postgres) | Hosted backend requirement |
 | Email | `smtplib` (stdlib) | Gmail app password, no extra service |
 | Validation | Pydantic v2 | Data models for all pipeline objects (`RawArticle`, scored articles, digest output) and config parsing |
 | Config | YAML (`pyyaml`) | User preferences file |
-| Deployment | Render (web service + managed Postgres) | Hosted backend requirement |
 
 ---
 
@@ -166,20 +165,9 @@ digest:
 
 ## Scheduling
 
-- APScheduler `AsyncIOScheduler` started in FastAPI `lifespan` context
-- Cron expression read from `preferences.yaml` (`digest.schedule_cron`)
-- Manual trigger via `POST /trigger` endpoint for testing
-
----
-
-## API Endpoints
-
-| Method | Path | Description |
-|---|---|---|
-| GET | `/health` | Liveness check |
-| POST | `/trigger` | Manually run the digest pipeline now |
-| GET | `/digests` | List past digests (id, created_at, article_count) |
-| GET | `/digests/{id}` | Fetch full digest HTML |
+- APScheduler `AsyncIOScheduler` runs `run_pipeline()` on the cron from `preferences.yaml → digest.schedule_cron`
+- Deployed as a Render background worker (no HTTP server needed)
+- Run manually with `uv run python run_digest.py`
 
 ---
 
@@ -187,8 +175,6 @@ digest:
 
 ```toml
 dependencies = [
-  "fastapi>=0.115",
-  "uvicorn[standard]>=0.30",
   "anthropic>=0.28",
   "feedparser>=6.0",
   "sqlalchemy[asyncio]>=2.0",
@@ -212,18 +198,18 @@ dependencies = [
 ```bash
 docker compose -f docker/docker-compose.yml up -d   # Start Postgres
 uv run alembic upgrade head                          # Run migrations
-uv run uvicorn app.api.main:app --reload             # Start server
+uv run python run_digest.py                          # Run pipeline once
 ```
 
 ### Render (`render.yaml`)
 
 ```yaml
 services:
-  - type: web
+  - type: worker
     name: ai-digest-news-aggregator
     env: python
     buildCommand: pip install uv && uv sync
-    startCommand: uvicorn app.api.main:app --host 0.0.0.0 --port $PORT
+    startCommand: python app/scheduler/jobs.py
     envVars:
       - key: ANTHROPIC_API_KEY
         sync: false
@@ -265,9 +251,8 @@ databases:
 8. **EmailSender** — SMTP send with MIME multipart
 9. **Orchestrator** — wire all agents together
 10. **Scheduler** — APScheduler daily cron job
-11. **FastAPI app** — lifespan, routes, manual `/trigger` endpoint
-12. **Dockerfile + render.yaml** — production deploy config
-13. **End-to-end test** — trigger manually, verify DB populated, email arrives
+11. **render.yaml** — Render background worker deploy config
+12. **End-to-end test** — trigger manually, verify DB populated, email arrives
 
 ---
 
@@ -275,8 +260,8 @@ databases:
 
 1. `docker compose up -d` → Postgres healthy
 2. `alembic upgrade head` → all tables created
-3. `POST /trigger` → logs show each agent running in sequence
-4. Check DB: `articles` and `digests` tables populated
+3. `uv run python run_digest.py` → logs show each agent running in sequence
+4. Check DB: `articles` table populated
 5. Check Gmail inbox for formatted digest email
-6. Deploy to Render, set env vars, verify `GET /health` returns 200
-7. Wait for 7am scheduled run or re-trigger via `POST /trigger`
+6. Deploy to Render, set env vars, verify worker starts cleanly
+7. Wait for 7am scheduled run or re-run `run_digest.py` manually

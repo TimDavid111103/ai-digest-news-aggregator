@@ -10,8 +10,6 @@ from app.models import ScoredArticle, DigestOutput
 
 logger = logging.getLogger(__name__)
 
-MODEL = "claude-sonnet-4-6"
-
 
 # ---------------------------------------------------------------------------
 # WriterAgent
@@ -60,7 +58,7 @@ Write the digest as clean HTML suitable for an email body. Requirements:
 After the HTML, write "---PLAIN---" then a plain-text version of the same digest (no HTML tags)."""
 
         response = await self._client.messages.create(
-            model=MODEL,
+            model=config.agents.writer_model,
             max_tokens=4096,
             messages=[{"role": "user", "content": prompt}],
         )
