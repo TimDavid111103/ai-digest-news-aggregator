@@ -1,0 +1,28 @@
+# Environment
+.env
+*.env
+
+# Local config (contains personal info — use preferences.example.yaml as the template)
+config/preferences.yaml
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+dist/
+*.egg-info/
+.uv/
+
+# Alembic
+# (keep migrations/ tracked, but ignore generated .pyc)
+
+# IDE
+.vscode/settings.json
+.idea/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db

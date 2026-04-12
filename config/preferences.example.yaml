@@ -1,0 +1,51 @@
+user:
+  name: Your Name
+  email: you@example.com  # The address that will RECEIVE the digest
+
+interests:
+  topics:
+    - artificial intelligence
+    - software engineering
+    - startups
+  keywords:
+    - LLM
+    - Python
+    - open source
+
+sources:
+  # ── RSS / Atom feeds ────────────────────────────────────────────────────
+  # Most blogs and news sites publish one of these. Add as many as you like.
+  # max_items: how many recent entries to pull per feed (default: 20)
+  rss:
+    - name: Hacker News
+      url: https://hnrss.org/frontpage
+      max_items: 30
+    - name: The Verge AI
+      url: https://www.theverge.com/rss/ai-artificial-intelligence/index.xml
+    # - name: Simon Willison's Blog
+    #   url: https://simonwillison.net/atom/everything/
+
+  # ── YouTube channels ────────────────────────────────────────────────────
+  # Provide the channel_id (found in the channel's page source or via
+  # youtube.com/@handle → view-source → search "channelId").
+  # Transcripts are fetched automatically when available.
+  # max_videos: how many recent videos to process (default: 5)
+  youtube: []
+    # - name: Channel Name
+    #   channel_id: UCxxxxxxxxxxxxxxxxxxxxxxxxx
+    #   max_videos: 3
+
+  # ── Websites / blogs (no RSS) ───────────────────────────────────────────
+  # The scraper will first try to auto-discover an RSS feed from the page.
+  # If none is found it falls back to extracting article links from the HTML.
+  # max_items: article limit per site (default: 10)
+  websites: []
+    # - name: Paul Graham Essays
+    #   url: https://paulgraham.com/articles.html
+    #   max_items: 5
+
+digest:
+  schedule_cron: "0 7 * * *"  # 7am daily (UTC) — adjust for your timezone
+  max_articles: 10             # Maximum articles to include in one digest
+  min_score: 5.0               # Only include articles scoring >= 5 out of 10
+  subject: "Your Daily AI Digest"
